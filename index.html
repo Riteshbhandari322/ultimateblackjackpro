@@ -65,9 +65,11 @@
       display: flex;
       justify-content: space-between;
       margin-bottom: 20px;
+      flex-wrap: wrap;
+      gap: 10px;
     }
     
-    .wallet, .bet-display {
+    .wallet, .bet-display, .demand-wallet, .streak-counter {
       background: rgba(0, 0, 0, 0.5);
       padding: 10px 15px;
       border-radius: 8px;
@@ -76,7 +78,7 @@
       align-items: center;
     }
     
-    .wallet span, .bet-display span {
+    .wallet span, .bet-display span, .demand-wallet span, .streak-counter span {
       color: var(--secondary);
       margin-left: 5px;
     }
@@ -274,6 +276,16 @@
       color: var(--secondary);
     }
     
+    .streak-bonus {
+      color: #9b59b6;
+      animation: pulse 0.5s infinite alternate;
+    }
+    
+    .funding-notice {
+      color: #1abc9c;
+      animation: pulse 0.5s infinite alternate;
+    }
+    
     @keyframes pulse {
       from { transform: scale(1); }
       to { transform: scale(1.05); }
@@ -317,6 +329,8 @@
     
     <div class="header">
       <div class="wallet">Wallet: <span id="wallet">10,000</span></div>
+      <div class="demand-wallet">Demand: <span id="demandWallet">0</span></div>
+      <div class="streak-counter">Streak: <span id="streakCounter">0</span></div>
       <div class="bet-display">Bet: <span id="bet">500</span></div>
     </div>
     
@@ -357,8 +371,10 @@
     let playerHand = [];
     let dealerHand = [];
     let wallet = 10000;
+    let demandWallet = 0;
     let currentBet = 500;
     let gameActive = false;
+    let winStreak = 0;
     
     // DOM elements
     const hitBtn = document.getElementById('hitBtn');
@@ -367,9 +383,12 @@
     
     // Initialize game
     function newGame() {
+      // Check if we need to auto-fund from Demand wallet
       if (wallet < currentBet) {
-        showMessage("Not enough funds!");
-        return;
+        if (!autoFundFromDemand()) {
+          showMessage("Not enough funds!");
+          return;
+        }
       }
       
       // Reset hands
@@ -397,6 +416,23 @@
           setTimeout(() => stand(), 800);
         }
       }, 700);
+    }
+    
+    // Automatically convert Demand to wallet funds when needed
+    function autoFundFromDemand() {
+      if (wallet > 0) return true; // Still have wallet funds
+      
+      if (demandWallet >= 10) {
+        // Convert 10 Demand to ₹1,000
+        demandWallet -= 10;
+        wallet += 1000;
+        document.getElementById('demandWallet').textContent = demandWallet;
+        document.getElementById('wallet').textContent = wallet.toLocaleString();
+        showMessage("Auto-funded ₹1,000 from Demand!", 'funding-notice');
+        return true;
+      }
+      
+      return false; // Couldn't fund
     }
     
     function createDeck() {
@@ -527,8 +563,11 @@
       if (!gameActive || playerHand.length !== 2) return;
       
       if (currentBet * 2 > wallet) {
-        showMessage("Not enough funds to double!");
-        return;
+        // Try to auto-fund before showing error
+        if (!autoFundFromDemand() || currentBet * 2 > wallet) {
+          showMessage("Not enough funds to double!");
+          return;
+        }
       }
       
       currentBet *= 2;
@@ -557,6 +596,22 @@
     function endGame(result) {
       let message = '';
       const isBlackjack = calculateHand(playerHand) === 21 && playerHand.length === 2;
+      
+      // Update win streak
+      if (result === 'win') {
+        winStreak++;
+        // Check for streak bonus every 3 wins
+        if (winStreak % 3 === 0) {
+          demandWallet += 10;
+          document.getElementById('demandWallet').textContent = demandWallet;
+          showMessage(`3-win streak! +10 Demand!`, 'streak-bonus');
+        }
+      } else if (result !== 'draw') {
+        winStreak = 0; // Reset streak on loss
+      }
+      
+      // Update streak counter
+      document.getElementById('streakCounter').textContent = winStreak;
       
       switch (result) {
         case 'win':
@@ -591,9 +646,13 @@
         return;
       }
       
+      // Check if we can afford the new bet
       if (newBet > wallet) {
-        showMessage("Not enough funds");
-        return;
+        // Try to auto-fund before showing error
+        if (!autoFundFromDemand() || newBet > wallet) {
+          showMessage("Not enough funds");
+          return;
+        }
       }
       
       currentBet = newBet;
@@ -606,13 +665,14 @@
       doubleBtn.disabled = !gameActive || playerHand.length !== 2 || currentBet * 2 > wallet;
     }
     
-    function showMessage(msg) {
+    function showMessage(msg, className = '') {
       const resultEl = document.getElementById('result');
       resultEl.textContent = msg;
-      resultEl.className = '';
+      resultEl.className = className;
       setTimeout(() => {
         if (resultEl.textContent === msg) {
           resultEl.textContent = '';
+          resultEl.className = '';
         }
       }, 2000);
     }
@@ -622,5 +682,3 @@
   </script>
 </body>
 </html>
-
-
